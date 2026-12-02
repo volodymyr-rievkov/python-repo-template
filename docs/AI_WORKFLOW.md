@@ -8,12 +8,13 @@ Personal SOP for Claude Code. Nine stages; every stage starts from files, not ch
 |---|---|---|
 | **Planner** | Opus | Stages 2, 3, 5, 7 (design, decomposition, audits) |
 | **Executor** | Sonnet | Stages 1, 4, 6, 8, 9 (context, implementation, fixes, cleanup, PR) |
+| **Orchestrator** | Opus | Stages 4, 6, 8, optionally: delegates sessions to executors and reviews them |
 
 Update this table when models change; stages below refer to roles.
 
 ## Conventions
 
-- Specs: `specs/<feature>/SPEC.md`; context: `specs/<feature>/CONTEXT.md`; plans: `plans/<feature>/PLAN-<block>.md` (one per block, so block branches never conflict on plan files). `<feature>` and `<block>` are kebab-case.
+- Specs: `specs/<feature>/SPEC.md`; context: `specs/<feature>/CONTEXT.md`; plans: `plans/<feature>/PLAN.md` (one per feature, one `## <block>` section per block, sessions numbered within the block). `<feature>` and `<block>` are kebab-case.
 - One block = one branch: `feat/<feature>-<block>`.
 - Every stage runs in a **fresh session (`/clear`)** except Stage 1 and 2, which share the briefing context.
 - Each stage lists `Reads` / `Writes`. If a needed fact isn't in those files, it doesn't exist.
@@ -37,7 +38,7 @@ Update this table when models change; stages below refer to roles.
 - Split `SPEC.md` into independent blocks; note block order and dependencies.
 - Per block: create branch, commit a plan split into atomic sessions (15–25 min each).
 - Each session uses the **session template** (below) and carries `- [ ] Done` and `- [ ] Approved`.
-- **Reads:** `SPEC.md`. **Writes:** `PLAN-<block>.md` (committed on its block branch).
+- **Reads:** `SPEC.md`. **Writes:** the block's section in `PLAN.md` (committed on its block branch).
 - **Output:** committed block plan + short summary.
 
 ### 4. Atomic Execution (Executor, fresh per session)
@@ -45,16 +46,25 @@ Update this table when models change; stages below refer to roles.
 - Fast gate before commit: `uv run pre-commit run --all-files` + relevant unit tests.
 - Commit once per session. Claude ticks **Done** only.
 - **Human** reviews the diff and ticks **Approved** after each session, or at checkpoints the human designates (e.g. batch 2–3 low-risk sessions). Sessions past a checkpoint don't start until it is approved.
-- **Reads:** `PLAN-<block>.md`, the session's files, `SPEC.md` sections cited. **Writes:** code, tests, checkbox.
+- **Reads:** `PLAN.md`, the session's files, `SPEC.md` sections cited. **Writes:** code, tests, checkbox.
 - **Output:** clean session commit + short summary.
+
+#### Orchestrated execution (optional)
+Once the block's sessions are written in `PLAN.md`, a fresh Opus session can run Stage 4 (and 6, 8) by delegating each session to a `plan-implementer` subagent (`.claude/agents/plan-implementer.md`, Sonnet) instead of you starting one fresh executor per session.
+- **Run it in the main session.** Subagents cannot spawn subagents. The orchestrator does not write code itself.
+- **Ask first.** Before the first session, the orchestrator asks you how to proceed: **(a)** wait for your **Approved** after each session, or **(b)** run its batch and wait for your approval once, after all of it. It does not start without an answer.
+- **Per session:** spawn one fresh `plan-implementer` for that session only. Review its session report and the commit against the session's acceptance criteria and `SPEC.md`: tests were seen red first, the gates ran, nothing outside "Files to touch" changed. Then give you a short review: what changed, tests added, deviations, risks, verdict. Tick **Done** only; **Approved** stays yours.
+- **Stop instead of continuing** when the spec looks wrong (spec-drift rule), the subagent returns a blocker, or the review finds a defect.
+- **Cap: one orchestrator runs at most 3 sessions.** After the third it writes a short handoff (sessions done, open issues, next session number) and ends. `/clear`, then start a fresh orchestrator for the next batch; state lives in `PLAN.md`.
+- Stage 5's audit stays a separate fresh session, and the Stage 5 to 6 loop cap still applies.
 
 > **Spec-drift rule:** if the spec is wrong or ambiguous, stop. Amend `SPEC.md` in its own commit (and update plan/tests), then continue. Never improvise around it.
 
 ### 5. Deep Testing & Functional Audit (Planner, fresh)
 - Audit the completed block against `SPEC.md`; probe edge cases (empty, boundary, error, other kinds).
 - **Pure audit: do not edit code or tests.** Run existing tests and probe by reading and reasoning.
-- Append one fix session per defect to `PLAN-<block>.md`, each naming the exact failing test case(s) to write first (inputs, expected result, target test file).
-- **Reads:** `SPEC.md`, `PLAN-<block>.md`, block diff. **Writes:** fix sessions in `PLAN-<block>.md` only.
+- Append one fix session per defect to `PLAN.md`, each naming the exact failing test case(s) to write first (inputs, expected result, target test file).
+- **Reads:** `SPEC.md`, `PLAN.md`, block diff. **Writes:** fix sessions in `PLAN.md` only.
 - **Output:** short defect report + updated plan.
 
 ### 6. Bug Fixing (Executor, fresh)
@@ -64,7 +74,7 @@ Update this table when models change; stages below refer to roles.
 ### 7. Code Style & Readability Review (Planner, fresh)
 - Review `git diff <base>` for readability, smells, modularity, complexity and style rules.
 - **Skip** for small blocks (diff under ~150 lines) unless the human asks.
-- **Reads:** diff, `CLAUDE.md`. **Writes:** cleanup sessions in `PLAN-<block>.md`.
+- **Reads:** diff, `CLAUDE.md`. **Writes:** cleanup sessions in `PLAN.md`.
 - **Output:** updated plan with refactor/cleanup sessions.
 
 ### 8. Refactoring & Cleanup (Executor, fresh)
@@ -81,7 +91,7 @@ Update this table when models change; stages below refer to roles.
 
 - [ ] All sessions `Done` and `Approved`
 - [ ] No open defects from Stage 5; no open cleanup from Stage 7
-- [ ] `SPEC.md`, `PLAN-<block>.md`, `.env.example` match the code
+- [ ] `SPEC.md`, `PLAN.md`, `.env.example` match the code
 - [ ] Local gates green; PR checks green
 - [ ] Human merged
 
@@ -94,7 +104,7 @@ Update this table when models change; stages below refer to roles.
 - Never delete or weaken a test to get green. Say so when a test changes with the spec.
 - Comments/docstrings: ≤3 lines, no volatile specifics; point to the SPEC.
 
-### Session template (in `PLAN-<block>.md`)
+### Session template (in `PLAN.md`)
 ```
 ### Session N: <title>
 - Goal:
@@ -138,17 +148,28 @@ guesses. Write specs/<feature>/SPEC.md and output a short summary.
 ```
 Plan Mode. Read specs/<feature>/SPEC.md only. Split it into independent blocks
 (order + dependencies). For each block: create branch feat/<feature>-<block>,
-write plans/<feature>/PLAN-<block>.md as atomic sessions (15–25 min each) using
+write plans/<feature>/PLAN.md as atomic sessions (15–25 min each) using
 the session template, with Done/Approved checkboxes. Commit the plan on that
 branch. Do not write code. Summarize blocks and session counts.
 ```
 
 ### Stage 4 — Session Execution
 ```
-Read plans/<feature>/PLAN-<block>.md and execute Session <N> only. Follow CLAUDE.md TDD:
+Read plans/<feature>/PLAN.md and execute Session <N> only. Follow CLAUDE.md TDD:
 write the tests, run them and show them failing for the right reason, then the
 smallest code to pass, then refactor. Stay inside "Files to touch"; if the spec
 looks wrong, stop and tell me. Run the fast gate, commit, tick Done only.
+```
+
+### Stage 4 — Orchestrated Execution (Opus, main session)
+```
+Do not write code yourself. Read CLAUDE.md, specs/<feature>/SPEC.md and
+plans/<feature>/PLAN.md. First ask me: approve after each session, or once after
+all of them? Then, for sessions <N>..<M> (at most 3), spawn a fresh plan-implementer
+for one session at a time, naming the plan and the session. Review its report and
+commit against the session's acceptance criteria and the SPEC, give me a short
+review, tick Done only. Stop on spec drift, a blocker, or a defect. After the last
+session write a handoff: sessions done, open issues, next session number.
 ```
 
 ### Stage 5 — Adversarial Code & Test Review
@@ -156,14 +177,14 @@ looks wrong, stop and tell me. Run the fast gate, commit, tick Done only.
 Fresh eyes. Review <block diff> against specs/<feature>/SPEC.md. Assume it is
 wrong. Hunt for: spec deviations, missed edge cases (empty, boundary, error,
 other kinds), weak or tautological tests, untested branches. Do NOT edit code
-or tests. For each defect, append a fix session to PLAN-<block>.md naming the
+or tests. For each defect, append a fix session to PLAN.md naming the
 exact failing test cases to write first (inputs, expected result, test file).
 Output a short defect report.
 ```
 
 ### Stage 6 & 8 — Fix / Cleanup Session Execution
 ```
-Read plans/<feature>/PLAN-<block>.md and execute fix/cleanup Session <N> only.
+Read plans/<feature>/PLAN.md and execute fix/cleanup Session <N> only.
 Stage 6 (fix): write the specified failing test first, show it failing for the
 expected reason, apply the minimal fix to pass, run the fast gate.
 Stage 8 (cleanup): refactor strictly within the session's scope, keeping all
@@ -176,7 +197,7 @@ Fresh eyes. Review `git diff <base>` against CLAUDE.md (style, complexity,
 modularity, readability, reuse-before-adding). Do NOT edit code. Flag smells,
 duplication, over-long or deeply nested functions, unclear names. Append
 cleanup sessions (session template, behavior-preserving, tests stay green) to
-plans/<feature>/PLAN-<block>.md. Output a short summary.
+plans/<feature>/PLAN.md. Output a short summary.
 ```
 
 ### Stage 9 — History Cleanup, Gates & PR
