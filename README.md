@@ -8,7 +8,7 @@ uv sync
 uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 
-Optional, for the tokensave code index (local dev tooling only; `.claude/` and `.mcp.json` are gitignored):
+Optional, for the tokensave code index (local dev tooling only; `.claude/settings.local.json` and `.mcp.json` are gitignored):
 ```
 tokensave init
 tokensave install --local --agent claude

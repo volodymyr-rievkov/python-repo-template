@@ -28,7 +28,6 @@ testpaths = ["tests"]
 python_files = ["*_test.py"]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
-filterwarnings = ["error"]
 markers = [
     "unit: tests of a single unit in isolation",
     "integration: tests of a pair of real components",

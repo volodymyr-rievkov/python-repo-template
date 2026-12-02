@@ -3,6 +3,7 @@
 __pycache__/
 
 .tokensave/
-.claude/
+.claude/settings.local.json
+.claude/.headroom_wrap_marker.json
 .mcp.json
 .coverage
