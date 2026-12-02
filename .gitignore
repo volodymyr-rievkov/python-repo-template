@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+
+.tokensave/
+.claude/
+.mcp.json
+.coverage
