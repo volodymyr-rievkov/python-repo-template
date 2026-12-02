@@ -43,12 +43,12 @@ uv init --name {{PROJECT_NAME}} --description "{{DESCRIPTION}}" --vcs none --no-
    `{{PROJECT_NAME}}`, `{{PACKAGE_NAME}}`, `{{DESCRIPTION}}` from step 0; `{{REQUIRES_PYTHON}}` is the
    `requires-python` value you read in step 2 (e.g. `>=3.13`).
 4. Docker wanted: first copy the **contents** of `optional/docker/` into the repo root (its `.github/` merges with
-   the existing one), then run the replacement from 3.3 again, with one more value: `{{PYTHON_VERSION}}` is the
-   content of `.python-version` (e.g. `3.13`). Also set the port in the `Dockerfile`. Docker not wanted: skip this.
+   the existing one), then run the replacement from 3.3 again. Set the default `PYTHON_VERSION` and the port in the
+   `Dockerfile` if they differ from `3.13` / `8000`. Docker not wanted: skip this.
    Until the `CMD` points to a real entrypoint (the placeholder `python -m <package>` needs a `__main__.py`), a
    container started from the image exits immediately.
 5. Check nothing is left: search for `{{PROJECT_NAME}}`, `{{PACKAGE_NAME}}`, `{{DESCRIPTION}}`,
-   `{{REQUIRES_PYTHON}}` and `{{PYTHON_VERSION}}` in all files. The result must be empty. Do not search for a bare `{{`: the workflows
+   and `{{REQUIRES_PYTHON}}` in all files. The result must be empty. Do not search for a bare `{{`: the workflows
    legitimately contain `${{ ... }}` expressions.
 6. Make sure `main.py`, `SETUP.md` and `optional/` are not in the project.
 
@@ -72,13 +72,14 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 Add runtime dependencies (`uv add <pkg>`) only when code needs them. Do not pre-install unused ones.
 
-tokensave (local dev tooling; `.claude/`, `.mcp.json` and `.tokensave/` are gitignored):
+tokensave (local dev tooling; `.claude/settings.local.json`, `.mcp.json` and `.tokensave/` are gitignored):
 ```
 tokensave init
 tokensave install --local --agent claude
 uv run pre-commit install -c .tokensave-hooks.yaml --hook-type post-commit --hook-type post-merge --hook-type post-rewrite --hook-type post-checkout
 ```
-`tokensave install --local` writes `.claude/` and `.mcp.json` (which holds an absolute path, so it stays out of git).
+`tokensave install --local` writes into `.claude/` and creates `.mcp.json` (which holds an absolute path, so it stays
+out of git). The template tracks `.claude/agents/`; local settings and the headroom marker are gitignored.
 The MCP server is read at session start, so restart Claude Code from the new repo folder to use it.
 
 ## 6. Check, then the initial commit
@@ -142,7 +143,7 @@ gh api -X PUT repos/<login>/{{PROJECT_NAME}}/branches/master/protection --input 
 - `gh repo view` shows the repo, with the right visibility and default branch `master`.
 - `gh api repos/<login>/{{PROJECT_NAME}}/branches/master/protection --jq .required_status_checks.contexts` lists the checks.
 - `git log --format=%ae` shows only the noreply address.
-- `git status` is clean, and `.claude/`, `.mcp.json`, `.env` and `.tokensave/` are not tracked.
+- `git status` is clean, and `.claude/settings.local.json`, `.mcp.json`, `.env` and `.tokensave/` are not tracked.
 - Search the repo for the placeholder names (step 3.5). The result is empty.
 - Update the user's own notes (CONTEXT/README of the surrounding project) with the repo link, if they keep any.
 
@@ -150,14 +151,14 @@ gh api -X PUT repos/<login>/{{PROJECT_NAME}}/branches/master/protection --input 
 - **No tests yet:** `pytest -m unit` exits with code 5, so CI on the first PR fails until it adds tests. That fits TDD:
   the first feature PR brings its tests.
 - **Python version:** it comes from `uv init` (`.python-version`, `requires-python`). Ruff and mypy infer their target
-  from those. The Dockerfile has its own `ARG PYTHON_VERSION` (filled from `.python-version` in step 3.4): keep them in sync.
+  from those. The Dockerfile has its own `ARG PYTHON_VERSION` default; CI passes `.python-version` to it, so keep the default in sync.
 - **Coverage gates** live in `.github/workflows/tests-coverage-check.yaml` (unit 100, integration 95, combined 100).
   Change them there if a project needs different numbers.
 - **After protection is on,** every change goes through a branch and a PR built from `.github/pull_request_template.md`,
   with all checks green (`gh pr checks <n> --watch`). Direct pushes to `master` are for repo setup only.
 - **Strict ruff:** the full rule set is in `pyproject.toml`. `PD901` (`df` name) is ignored on purpose, the complexity
   limit is 5, and `tests/*` has extra ignores. If code needs `exec` or `eval`, mark that one line with a `# noqa`.
-- **Never commit** `.env`, API keys, `.claude/`, `.mcp.json` or `.tokensave/`. Settings go in `.env.example`
+- **Never commit** `.env`, API keys, `.claude/settings.local.json`, `.mcp.json` or `.tokensave/`. Settings go in `.env.example`
   (kept in sync, see `CLAUDE.md`); keys are entered by the user at runtime.
 - **uv only.** `CLAUDE.md` forbids pip, poetry and conda.
 - **Plans and specs** go in `plans/<feature>/PLAN.md` and `specs/<feature>/SPEC.md` (`CLAUDE.md`).
@@ -165,6 +166,7 @@ gh api -X PUT repos/<login>/{{PROJECT_NAME}}/branches/master/protection --input 
   local build is slow (it pulls the base images and installs all dependencies); later builds use the cache.
   If it hangs on the first `RUN` step, check that Docker can start any container at all
   (`docker run --rm python:3-slim echo hi`); restart Docker Desktop if that hangs too.
-  The Dockerfile runs as a non-root user (uid 1000). Its port and `CMD` are placeholders for the project to set.
+  The Dockerfile runs as a non-root user (uid 1000). The `docker-build` check also starts the container and fails if it exits, so set a real `CMD`; set `HEALTH_PATH` in
+  the workflow to check an HTTP endpoint too.
 - **Template maintenance:** when this setup improves in a real project, copy the generic parts back into this folder
   and keep this file in sync. Keep everything here free of project and personal names.

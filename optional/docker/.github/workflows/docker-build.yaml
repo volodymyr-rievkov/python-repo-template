@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Set to a path (e.g. /health) to also check an HTTP endpoint; empty skips that step.
+  HEALTH_PATH: ""
+  PORT: 8000
+
 jobs:
   docker-build:
     name: docker-build
@@ -16,4 +21,22 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build image (no push)
-        run: docker build -t {{PROJECT_NAME}} .
+        run: docker build --build-arg PYTHON_VERSION="$(cat .python-version)" -t {{PROJECT_NAME}} .
+
+      - name: Start container
+        run: docker run -d --name app -p "${PORT}:${PORT}" -e PORT="${PORT}" {{PROJECT_NAME}}
+
+      - name: Check container stays up
+        run: |
+          sleep 5
+          test "$(docker inspect -f '{{.State.Running}}' app)" = "true"
+
+      - name: Check health endpoint
+        if: env.HEALTH_PATH != ''
+        run: |
+          curl --fail --silent --retry-all-errors --retry 20 --retry-delay 2 \
+            "http://localhost:${PORT}${HEALTH_PATH}"
+
+      - name: Print container logs on failure
+        if: failure()
+        run: docker logs app
