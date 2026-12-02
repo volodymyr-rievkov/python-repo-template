@@ -10,6 +10,7 @@ permissions:
 jobs:
   pre-commit-checks:
     name: pre-commit-checks
+    if: ${{ !github.event.repository.is_template }}
     runs-on: ubuntu-latest
 
     steps:

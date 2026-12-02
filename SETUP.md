@@ -148,6 +148,8 @@ gh api -X PUT repos/<login>/{{PROJECT_NAME}}/branches/master/protection --input 
 - Update the user's own notes (CONTEXT/README of the surrounding project) with the repo link, if they keep any.
 
 ## Gotchas
+- **Template repo CI:** the check jobs skip themselves in a repo marked as a template (`is_template`), so the
+  placeholders do not fail them here. Projects made from it are not templates, so the checks run there.
 - **No tests yet:** `pytest -m unit` exits with code 5, so CI on the first PR fails until it adds tests. That fits TDD:
   the first feature PR brings its tests.
 - **Python version:** it comes from `uv init` (`.python-version`, `requires-python`). Ruff and mypy infer their target

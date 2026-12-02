@@ -10,6 +10,7 @@ permissions:
 jobs:
   commit-msg-checks:
     name: commit-msg-checks
+    if: ${{ !github.event.repository.is_template }}
     runs-on: ubuntu-latest
 
     steps:
