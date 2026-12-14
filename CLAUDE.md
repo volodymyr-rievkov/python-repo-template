@@ -84,3 +84,10 @@ Use uv exclusively for all Python actions in this project.
   wasted churn.
 - Names: prefer generic, role-based function/variable names over ones that encode
   the current implementation detail, so a small logic change doesn't force a rename.
+- **Smallest change that works.** Do what the task needs and no more. No new abstraction, config option, or
+  error handling for a case that can't happen. Introduce an abstraction only when a second real use exists.
+- **Check the repo and libraries before writing new code.** Before writing a helper or utility, look for it in the
+  repo, the stdlib and the dependencies already installed. Don't add a new dependency without saying so.
+- **One responsibility per function.** Split a function that needs "and" in its name or grows past ~40 lines.
+  Style limits that a tool can enforce (complexity, line length, unused imports) belong in the lint config,
+  not here.
